@@ -4,16 +4,34 @@ import matplotlib.backends.backend_agg as agg
 import pylab
 import random
 import itertools
+import io
 from genetic_algorithm import *
 import time
 
+st.set_page_config(layout="wide")
+
+PANEL_SIZE_PX = 420
+
 # Draw functions
 def draw_plot(x, y, x_label='Generation', y_label='Fitness'):
-    fig = pylab.figure(figsize=[4, 4], dpi=300)
-    ax = fig.gca()
-    ax.plot(x   , y)
-    # st.pyplot(fig)
-    placeholder_plot.pyplot(fig)
+    fig = None
+    try:
+        fig = pylab.figure(figsize=[PANEL_SIZE_PX / 100, PANEL_SIZE_PX / 100], dpi=100)
+        ax = fig.gca()
+        ax.plot(x, y)
+        ax.set_xlabel(x_label)
+        ax.set_ylabel(y_label)
+        fig.subplots_adjust(left=0.14, right=0.97, top=0.97, bottom=0.14)
+
+        buffer = io.BytesIO()
+        fig.savefig(buffer, format='png')
+        buffer.seek(0)
+        placeholder_plot.image(buffer, width=PANEL_SIZE_PX)
+    except Exception as error:
+        st.error(f"Erro ao renderizar gráfico: {error}")
+    finally:
+        if fig is not None:
+            pylab.close(fig)
 
 def draw_squares(population):
     matrix = []
@@ -40,25 +58,27 @@ def draw_squares(population):
 
 
 def display_squares(matrix, placeholder):
-    # Calculate the total size for the background square
-    # The background square should account for the padding
-    background_size = square_size * n + distance_between_squares * (n - 1) + 2 * distance_between_squares  # Adding padding space
+    panel_size = PANEL_SIZE_PX
+    gap = distance_between_squares
+    padding = gap
+    available_size = panel_size - (2 * padding) - ((n - 1) * gap)
+    dynamic_square_size = max(8, available_size // n)
 
-    # Create a background square with flex properties
+    # Create a square panel with same size as the chart
     background_square = (
-        f'<div style="width: {background_size}px; height: {background_size}px; background-color: rgb({target_color[0]}, {target_color[1]}, {target_color[2]}); display: flex; align-items: center; justify-content: center; margin: 10px;">'
+        f'<div style="width: {panel_size}px; height: {panel_size}px; background-color: rgb({target_color[0]}, {target_color[1]}, {target_color[2]}); display: grid; place-items: center; box-sizing: border-box; padding: {padding}px; overflow: hidden; margin: 0 auto;">'
     )
 
-    # Create a container for the grid that will be centered with padding
+    # Grid fills the panel and keeps square cells
     grid_container = (
-        f'<div style="display: grid; grid-template-columns: repeat({n}, 1fr); gap: {distance_between_squares}px; padding: {distance_between_squares}px; box-sizing: border-box;">'
+        f'<div style="width: 100%; height: 100%; display: grid; grid-template-columns: repeat({n}, {dynamic_square_size}px); gap: {gap}px; box-sizing: border-box;">'
     )
 
     # Create a grid for the colored squares
     for row in matrix:
         for color in row:
             grid_container += (
-                f'<div style="width: {square_size}px; height: {square_size}px; background-color: rgb({color[0]}, {color[1]}, {color[2]}); border: 1px solid black;"></div>'
+                f'<div style="width: {dynamic_square_size}px; height: {dynamic_square_size}px; background-color: rgb({color[0]}, {color[1]}, {color[2]}); border: 1px solid black;"></div>'
             )
     
     grid_container += '</div>'  # Close the grid container
@@ -69,10 +89,16 @@ def display_squares(matrix, placeholder):
 # Streamlit app
 st.title("Camouflage Simulation")
 
-
-placeholder_box = st.empty()
-placeholder_plot = st.empty()
-placeholder_text = st.empty()
+col_left, col_right = st.columns([1, 1])
+with col_left:
+    placeholder_plot = st.empty()
+with col_right:
+    placeholder_box = st.empty()
+footer_left, footer_right = st.columns([1, 1])
+with footer_left:
+    placeholder_plot_text = st.empty()
+with footer_right:
+    placeholder_box_text = st.empty()
 
 
 # Set the backend for matplotlib
@@ -143,12 +169,16 @@ if st.sidebar.button("Run Simulation") or st.session_state.start_sim == True:
         display_squares(matrix, placeholder_box)
 
         # Display text
-        placeholder_text.write(f"Best Solution: {best_color}\nTarget: {tuple(target_color)}")
+        placeholder_plot_text.write(f"Generation: {i} | Best Fitness: {best_fitness}")
+        placeholder_box_text.markdown(
+            f'<div style="width: {PANEL_SIZE_PX}px; margin: 0 auto; text-align: left;">Best Solution: {best_color} | Target: {tuple(target_color)}</div>',
+            unsafe_allow_html=True,
+        )
 
         # Check for stopping condition
         if list(best_color) == target_color:
             st.write('Best individual color matches the target color!')
-            start_sim = False
+            st.session_state.start_sim = False
             break
 
         time.sleep(0.5)  # Simulate delay

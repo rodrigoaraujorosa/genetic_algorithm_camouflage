@@ -38,7 +38,14 @@ def mutate(color, intensity=mutation_intensity, mutation_probability=10, sigma=1
         if random.random() < (mutation_probability/100):
             #mutated_color[i] = int(color[i] * (1 + (random.choice([-1, 1])) * mutation_intensity)) ## percentage mutation
              mutated_color[i] += round(np.random.normal(0, sigma)) # Gaussian mutation
-    return tuple(mutated_color)
+
+    sanitized_color = []
+    for channel in mutated_color[:3]:
+        channel_int = int(channel)
+        channel_int = max(0, min(255, channel_int))
+        sanitized_color.append(channel_int)
+
+    return tuple(sanitized_color)
 
 
 if __name__ == '__main__':
